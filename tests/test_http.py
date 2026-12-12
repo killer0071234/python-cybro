@@ -221,6 +221,10 @@ async def test_request_uses_path_from_host(aresponses: ResponsesMockServer) -> N
         ("192.168.1.10:4001", "192.168.1.10", 4001, "/"),
         ("http://192.168.1.10:4001/scgi", "192.168.1.10", 4001, "/scgi"),
         ("[::1]:4001", "::1", 4001, "/"),
+        ("::1", "::1", 4000, "/"),
+        ("fe80::1", "fe80::1", 4000, "/"),
+        ("fe80::1/scgi", "fe80::1", 4000, "/scgi"),
+        ("http://[fe80::1]:4001/scgi", "fe80::1", 4001, "/scgi"),
         ("192.168.1.10/scgi%2Fproxy", "192.168.1.10", 4000, "/scgi%2Fproxy"),
     ],
 )
@@ -266,6 +270,17 @@ async def test_request_sends_path_as_given(
     assert raw_paths == [f"{sent}?sys.server_version"]
 
 
+@pytest.mark.parametrize(
+    ("host_str", "port", "expected"),
+    [("h:8080", 5000, 8080), ("h", 5000, 5000), ("http://h:8080/scgi", 5000, 8080)],
+)
+def test_port_from_host_wins_over_argument(
+    host_str: str, port: int, expected: int
+) -> None:
+    """A port in the host string wins, the port argument is the fallback."""
+    assert Cybro(host_str, port=port).port == expected
+
+
 def test_clients_are_hashable_and_distinct() -> None:
     """Two clients for the same host are different objects, usable as keys."""
     first, second = Cybro(HOST), Cybro(HOST)
@@ -275,7 +290,14 @@ def test_clients_are_hashable_and_distinct() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("text", ["<html><body>login</body></html", ""])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<html><body>login</body></html",
+        "",
+        '<!DOCTYPE d [<!ENTITY a "x">]><data>&a;</data>',
+    ],
+)
 async def test_request_invalid_xml(aresponses: ResponsesMockServer, text: str) -> None:
     """A reply that isn't XML raises CybroError and is not retried."""
     aresponses.add(
@@ -403,6 +425,24 @@ async def test_request_retry_waits(retry_waits: list[int]) -> None:
     await session.close()
 
     assert retry_waits == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_request_retry_returns_later_success(
+    aresponses: ResponsesMockServer, retry_waits: list[int]
+) -> None:
+    """After a server error, the answer of the next attempt is returned."""
+    fake = FakeScgiServer()
+    aresponses.add(f"{HOST}:4000", response=aresponses.Response(status=503))
+    aresponses.add(f"{HOST}:4000", response=fake.handler)
+    cybro = Cybro(HOST, nad=NAD)
+
+    data = await cybro.request(data="sys.server_version")
+    await cybro.disconnect()
+
+    assert data["var"]["value"] == "3.3.1"
+    assert retry_waits == [1]
+    aresponses.assert_plan_strictly_followed()
 
 
 def test_retry_wait_limits() -> None:
@@ -592,7 +632,64 @@ async def test_update_empty_response(aresponses: ResponsesMockServer) -> None:
     aresponses.assert_plan_strictly_followed()
 
 
+@pytest.mark.asyncio
+async def test_update_retry_returns_later_success(
+    aresponses: ResponsesMockServer,
+) -> None:
+    """After an empty response, update() tries again and returns the device."""
+    fake = FakeScgiServer()
+    aresponses.add(
+        f"{HOST}:4000",
+        response=aresponses.Response(text="<data></data>", content_type="text/xml"),
+    )
+    aresponses.add(f"{HOST}:4000", response=fake.handler, repeat=aresponses.INFINITY)
+    cybro = Cybro(HOST, nad=NAD)
+
+    device = await cybro.update()
+    await cybro.disconnect()
+
+    assert device.server_info.server_version == "3.3.1"
+
+
+@pytest.mark.asyncio
+async def test_update_server_error_makes_three_requests(
+    aresponses: ResponsesMockServer,
+) -> None:
+    """A server error is retried three times in all, not three times per layer."""
+    aresponses.add(
+        f"{HOST}:4000",
+        response=aresponses.Response(status=500, text="failure"),
+        repeat=3,
+    )
+    cybro = Cybro(HOST, nad=NAD)
+    with pytest.raises(CybroError):
+        await cybro.update()
+    await cybro.disconnect()
+
+    aresponses.assert_plan_strictly_followed()
+
+
 # --- read_var() / write_var() ---
+
+
+@pytest.mark.asyncio
+async def test_read_var_connection_error_makes_three_requests(
+    server: FakeScgiServer,
+) -> None:
+    """A connection error on read_var() is retried three times in all."""
+    session = aiohttp.ClientSession()
+    cybro = Cybro(HOST, nad=NAD, session=session)
+    await cybro.update()
+    with (
+        patch.object(
+            session, "get", side_effect=aiohttp.ClientConnectionError("refused")
+        ) as get,
+        pytest.raises(CybroConnectionError),
+    ):
+        await cybro.read_var(f"{PREFIX}scan_time")
+    await session.close()
+
+    assert get.call_count == 3
 
 
 @pytest.mark.asyncio
