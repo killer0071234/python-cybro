@@ -492,10 +492,6 @@ class TestCybro(IsolatedAsyncioTestCase):
         self.assertCountEqual(_vars, _vars_check)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestUncoveredBehavior(IsolatedAsyncioTestCase):
     """Behavior that the suite did not exercise before."""
 
@@ -562,3 +558,7 @@ class TestUncoveredBehavior(IsolatedAsyncioTestCase):
         self.assertIn("c1000.sys.plc_status", requested)
         self.assertIsNotNone(device.plc_info)
         self.assertEqual(device.plc_info.plc_status, "ok")
+
+
+if __name__ == "__main__":
+    unittest.main()
