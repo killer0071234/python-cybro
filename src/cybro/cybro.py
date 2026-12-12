@@ -246,7 +246,9 @@ class Cybro:
 
         Args:
             full_update: Force a full update from the device Device.
-            plc_nad: Address of PLC to read
+            plc_nad: Address of the PLC to use if the client has none yet. Read
+                on a full update only (the first call or full_update=True), and
+                ignored once the client has a NAD.
             device_type: 0 = undefined / generic PLC, 1 = HIQ-controller
 
         Returns:

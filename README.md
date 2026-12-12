@@ -97,8 +97,9 @@ A longer example lives in [examples/control.py](examples/control.py).
 - The first call (or `full_update=True`) reads server and PLC information.
   Later calls only refresh the variables registered with `add_var()`.
 - Set `device_type=1` for HIQ controllers to also read their HIQ-specific variables.
-- `plc_nad` sets the PLC address if none was given to `Cybro()`. It only takes effect
-  on the very first `update()` call.
+- `plc_nad` sets the PLC address if none was given to `Cybro()`. It is read on a full
+  update only (the first call or `full_update=True`), and ignored once the client has a
+  NAD.
 
 ### Server only (`nad=0`)
 
