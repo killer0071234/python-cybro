@@ -559,6 +559,53 @@ class TestUncoveredBehavior(IsolatedAsyncioTestCase):
         self.assertIsNotNone(device.plc_info)
         self.assertEqual(device.plc_info.plc_status, "ok")
 
+    async def test_update_ignores_plc_nad_when_client_has_nad(self) -> None:
+        """update(plc_nad=...) keeps the NAD given to Cybro()."""
+        values = var_dict()
+        requested: list[str] = []
+
+        async def fake_request(data: dict[str, str]) -> dict:
+            requested.extend(data)
+            return {
+                "var": [
+                    {"name": k, "value": values[k], "description": "Desc."}
+                    for k in data
+                    if k in values
+                ]
+            }
+
+        cybro = Cybro("127.0.0.1", 4000, 1000)
+        with patch.object(cybro, "request", side_effect=fake_request):
+            await cybro.update(plc_nad=2000)
+
+        self.assertEqual(cybro.nad, 1000)
+        self.assertIn("c1000.sys.plc_status", requested)
+        self.assertFalse(any(name.startswith("c2000.") for name in requested))
+
+    async def test_plc_nad_is_read_on_a_later_full_update(self) -> None:
+        """plc_nad is ignored on a user update and used on a later full update."""
+        values = var_dict()
+
+        async def fake_request(data: dict[str, str]) -> dict:
+            return {
+                "var": [
+                    {"name": k, "value": values[k], "description": "Desc."}
+                    for k in data
+                    if k in values
+                ]
+            }
+
+        cybro = Cybro("127.0.0.1", 4000)
+        with patch.object(cybro, "request", side_effect=fake_request):
+            await cybro.update()
+            await cybro.update(plc_nad=1000)
+            self.assertEqual(cybro.nad, 0)
+
+            device = await cybro.update(full_update=True, plc_nad=1000)
+
+        self.assertEqual(cybro.nad, 1000)
+        self.assertEqual(device.plc_info.plc_status, "ok")
+
 
 if __name__ == "__main__":
     unittest.main()
