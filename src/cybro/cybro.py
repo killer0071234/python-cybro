@@ -146,7 +146,7 @@ class Cybro:
             nad: Cybro PLC NAD (Network address)
             session: optional aiohttp session; it is not closed by disconnect()
         """
-        url = URL(host_str if "//" in host_str else f"//{host_str}")
+        url = _parse_host(host_str)
         self.host = url.host
         self.path = url.raw_path  # percent-escapes as given, e.g. %2F
         self.port = url.explicit_port or port
@@ -230,7 +230,7 @@ class Cybro:
 
         try:
             response_data = xmltodict.parse(text)
-        except ExpatError as exception:
+        except (ExpatError, ValueError) as exception:  # ValueError: an entity
             raise CybroError(
                 f"Server at {self.host}:{self.port} returned invalid XML"
             ) from exception
@@ -405,6 +405,25 @@ class Cybro:
             _exc_info: Exec type.
         """
         await self.disconnect()
+
+
+def _parse_host(host_str: str) -> URL:
+    """Parse a host string, e.g. "192.168.1.10:4000/scgi", into a URL.
+
+    A bare IPv6 address ("fe80::1", "fe80::1/scgi") has no port and is put in
+    brackets first; with a port it has to be given in brackets ("[fe80::1]:4001").
+    """
+    # only a "//" with no "/" before it starts the authority; one in the path doesn't
+    start = host_str.find("//")
+    if start != -1 and "/" not in host_str[:start]:
+        prefix, rest = host_str[: start + 2], host_str[start + 2 :]
+    else:
+        prefix, rest = "//", host_str
+    authority, slash, path = rest.partition("/")
+    userinfo, at, hostport = authority.rpartition("@")
+    if hostport.count(":") > 1 and not hostport.startswith("["):
+        hostport = f"[{hostport}]"
+    return URL(f"{prefix}{userinfo}{at}{hostport}{slash}{path}")
 
 
 def _build_query(data: dict | str | None) -> str:

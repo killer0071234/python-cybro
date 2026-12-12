@@ -78,6 +78,17 @@ def cybro(transport: AbusTransport) -> CybroDirect:
 
 
 @pytest.mark.asyncio
+async def test_clients_are_hashable_and_distinct(transport: AbusTransport) -> None:
+    """Two clients for the same NAD are different objects, usable as keys."""
+    first = CybroDirect(transport, NAD, ip=LOCAL)
+    second = CybroDirect(transport, NAD, ip=LOCAL)
+
+    assert first != second
+    assert len({first, second}) == 2
+    assert {first: 1, second: 2}[second] == 2
+
+
+@pytest.mark.asyncio
 async def test_update(cybro: CybroDirect, fake: FakeAbusController) -> None:
     """The first update reads server and PLC information."""
     device = await cybro.update()
