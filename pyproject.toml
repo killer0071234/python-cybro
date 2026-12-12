@@ -45,6 +45,8 @@ ruff = ">=0.16.10,<0.18.0"
 safety = "^3.2.14"
 vulture = "^2.11"
 yamllint = "^1.35.1"
+mypy = ">=1.10"
+types-xmltodict = "^1.1.1.20261209"
 
 [tool.poetry.urls]
 "Bug Tracker" = "https://github.com/killer0071234/python-cybro/issues"
@@ -60,6 +62,12 @@ exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:"]
 [tool.coverage.run]
 branch = true
 source = ["cybro"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src/cybro"]
+mypy_path = "src"
 
 [tool.pytest.ini_options]
 addopts = " --cov=."

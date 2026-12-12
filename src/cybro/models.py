@@ -63,6 +63,15 @@ _PLC_FIELDS = (
 )
 
 
+class VarType(IntEnum):
+    """Enumeration representing variable types."""
+
+    STR = 0
+    INT = 1
+    FLOAT = 2
+    BOOL = 3
+
+
 @dataclass
 class ServerInfo:  # pylint:
     """Cybro scgi server information."""
@@ -230,15 +239,16 @@ class Var:
     """name of variable"""
     value: str
     """value as string of variable"""
-    description: str
+    description: str | None
     """description of the variable"""
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> Var:
         """Split a dict with "name", "value" and "description" into a Var object."""
         return Var(
-            name=data.get("name"),
-            value=data.get("value"),
+            name=data["name"],
+            # an empty <value/> is parsed as None
+            value=data.get("value") or "",
             description=data.get("description"),
         )
 
@@ -295,7 +305,7 @@ class Device:
     vars_types: dict[str, int]
     """list of variable types"""
 
-    def __init__(self, data: dict, plc_nad: int = 0) -> None:
+    def __init__(self, data: dict[str, Any], plc_nad: int = 0) -> None:
         """Initialize an empty Cybro scgi server device class.
 
         Args:
@@ -324,7 +334,7 @@ class Device:
                 "Cybro data is incomplete, cannot construct device object"
             ) from exc
 
-    def update_from_dict(self, data: dict, plc_nad: int = 0) -> Device:
+    def update_from_dict(self, data: dict[str, Any], plc_nad: int = 0) -> Device:
         """Return Device object from Cybro scgi server response.
 
         Args:
@@ -348,7 +358,7 @@ class Device:
 
         return self
 
-    def update_user_var_from_dict(self, data: dict) -> Device:
+    def update_user_var_from_dict(self, data: dict[str, Any]) -> Device:
         """Parses user variables from Cybro scgi server response.
 
         Args:
@@ -369,7 +379,9 @@ class Device:
             pass
         return self
 
-    def update_var(self, data: dict, var_type: VarType = 0) -> str | bool | int | float:
+    def update_var(
+        self, data: dict[str, Any], var_type: VarType = VarType.STR
+    ) -> str | bool | int | float:
         """Return Value of a single var response.
 
         Args:
@@ -417,8 +429,6 @@ class Device:
                 read_var.description = info.description
             return False
         var = Var.from_dict(data)
-        if var.value is None:  # an empty <value/> is parsed as None
-            var.value = ""
         listed = self.var_info.get(name)
         if not var.description and listed is not None and listed.description:
             var.description = listed.description
@@ -426,7 +436,7 @@ class Device:
         return True
 
     def add_var(
-        self, name: str, var_type: VarType = 0, allow_all: bool = False
+        self, name: str, var_type: VarType = VarType.STR, allow_all: bool = False
     ) -> None:
         """Adds a variable to the update list.
 
@@ -454,15 +464,6 @@ class Device:
         """
         self.user_vars.pop(name, "")
         self.vars_types.pop(name, "")
-
-
-class VarType(IntEnum):
-    """Enumeration representing variable types."""
-
-    STR = 0
-    INT = 1
-    FLOAT = 2
-    BOOL = 3
 
 
 def _convert_value(var: Var, var_type: VarType) -> str | int | float | bool:

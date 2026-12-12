@@ -69,6 +69,8 @@ def parse_alc(text: str) -> dict[str, AlcVar]:
         if not line or line[0] == ";":
             continue
         match = _LINE.search(line)
+        if match is None:  # pragma: no cover - every part of the pattern is optional
+            continue
         try:
             address = int(match[1], 16) + int(match[4])  # + offset (timers, counters)
             ident = int(match[2], 16)

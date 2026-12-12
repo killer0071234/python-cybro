@@ -12,6 +12,8 @@ import asyncio
 import logging
 import socket
 from collections.abc import Callable
+from typing import Any
+from typing import cast
 
 from ..exceptions import AbusError
 from ..exceptions import CybroConnectionError
@@ -57,7 +59,7 @@ class AbusTransport(asyncio.DatagramProtocol):
         self.port = port
         self._transport: asyncio.DatagramTransport | None = None
         self._closed = False
-        self._pending: dict[Key, asyncio.Future] = {}
+        self._pending: dict[Key, asyncio.Future[tuple[Frame, Addr]]] = {}
         self._collectors: list[tuple[Key, list[tuple[Frame, Addr]]]] = []
         self._callbacks: list[UnsolicitedCallback] = []
         self._txn = 0
@@ -68,7 +70,7 @@ class AbusTransport(asyncio.DatagramProtocol):
     async def create(
         cls,
         local_addr: Addr = ("0.0.0.0", ABUS_PORT),  # noqa: S104
-        **kwargs,
+        **kwargs: Any,
     ) -> AbusTransport:
         """Open a broadcast-enabled socket on local_addr (OSError if busy).
 
@@ -91,7 +93,8 @@ class AbusTransport(asyncio.DatagramProtocol):
     @property
     def local_addr(self) -> Addr:
         """Return the bound address."""
-        return self._transport.get_extra_info("sockname")[:2]
+        host, port = self._udp().get_extra_info("sockname")[:2]
+        return host, port
 
     def next_txn(self) -> int:
         """Return the next transaction id (1..0xFFFF)."""
@@ -194,7 +197,13 @@ class AbusTransport(asyncio.DatagramProtocol):
 
     def _send(self, raw: bytes, addr: Addr) -> None:
         self.tx_count += 1
-        self._transport.sendto(raw, addr)
+        self._udp().sendto(raw, addr)
+
+    def _udp(self) -> asyncio.DatagramTransport:
+        """Return the socket, CybroConnectionError before it's open."""
+        if self._transport is None:
+            raise CybroConnectionError("transport not open")
+        return self._transport
 
     def _check_open(self) -> None:
         if self._closed:
@@ -202,9 +211,9 @@ class AbusTransport(asyncio.DatagramProtocol):
 
     # asyncio.DatagramProtocol
 
-    def connection_made(self, transport) -> None:
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
         """Store the transport."""
-        self._transport = transport
+        self._transport = cast(asyncio.DatagramTransport, transport)
 
     def connection_lost(self, exc: Exception | None) -> None:
         """Fail waiting requests when the socket goes away."""

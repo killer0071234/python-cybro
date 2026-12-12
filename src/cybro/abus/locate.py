@@ -36,7 +36,7 @@ async def locate(
     """Return the IP of a controller (broadcast PING to its NAD)."""
     client = AbusClient(transport, nad, password=password)
     await client.ping()
-    return client.ip
+    return await client.find_ip()
 
 
 async def scan(

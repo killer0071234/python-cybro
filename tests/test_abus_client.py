@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from datetime import datetime
+from unittest.mock import AsyncMock
+from unittest.mock import patch
 
 import pytest
 import pytest_asyncio
@@ -247,6 +249,17 @@ async def test_send_socket_not_found(fake, transport) -> None:
     with pytest.raises(CybroConnectionTimeoutError):
         await AbusClient(transport, NAD).send_socket(64, b"\x01")
     assert fake.sockets == []
+
+
+@pytest.mark.asyncio
+async def test_find_ip_without_answer(transport) -> None:
+    """find_ip() raises AbusError if a ping leaves the IP unknown."""
+    client = AbusClient(transport, NAD)
+    with (
+        patch.object(client, "ping", AsyncMock()),
+        pytest.raises(AbusError, match="no IP"),
+    ):
+        await client.find_ip()
 
 
 @pytest.mark.asyncio
