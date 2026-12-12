@@ -242,6 +242,14 @@ class AbusClient:
         """Ping the controller (finds its IP if unknown)."""
         await self.call(Command.PING)
 
+    async def find_ip(self) -> str:
+        """Return the IP of the controller, ping it first if it's unknown."""
+        if self.ip is None:
+            await self.ping()
+        if self.ip is None:  # an answer always sets it
+            raise AbusError(f"no IP of controller {self.nad}")
+        return self.ip
+
     async def send_socket(self, socket_id: int, body: bytes) -> None:
         """Send a socket frame once to the controller's IP.
 
@@ -249,11 +257,10 @@ class AbusClient:
         noticed. It's never broadcast: every controller with this socket id
         would take it. Without a known IP the controller is pinged first.
         """
-        if self.ip is None:
-            await self.ping()
+        ip = await self.find_ip()
         txn = self.password if self.password is not None else 0
         frame = Frame(self.source_nad, 0, txn, Direction.ACK, socket_id, body)
-        self.transport.send_frame(frame, (self.ip, self.port))
+        self.transport.send_frame(frame, (ip, self.port))
         self.bytes_transferred += frame.size
 
     async def read_status(self) -> Status:
@@ -315,7 +322,7 @@ class AbusClient:
                 raise AbusError(f"read_random: got {len(body)} bytes, need {need}")
             pos = 0
             for var in part:
-                values[var.name] = struct.unpack_from(var.data_type.fmt, body, pos)[0]
+                values[var.name] = struct.unpack_from(_fmt(var), body, pos)[0]
                 pos += var.size
         return values
 
@@ -324,15 +331,21 @@ class AbusClient:
         ordered = sorted(items, key=lambda item: _size(item[0]))
         for part in _split(ordered, lambda item: 2 + item[0].size, lambda _: 0):
             params = _addresses([var for var, _ in part]) + b"".join(
-                struct.pack(var.data_type.fmt, value) for var, value in part
+                struct.pack(_fmt(var), value) for var, value in part
             )
             await self.call(Command.WRITE_RANDOM, params)
 
 
 def _size(var: AlcVar) -> int:
+    _fmt(var)
+    return var.size
+
+
+def _fmt(var: AlcVar) -> str:
+    """Return the struct format of a variable, AbusError if it has no type."""
     if var.data_type is None:
         raise AbusError(f"{var.name}: variable type can't be read or written")
-    return var.size
+    return var.data_type.fmt
 
 
 def _addresses(variables: list[AlcVar]) -> bytes:

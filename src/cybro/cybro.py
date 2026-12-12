@@ -10,10 +10,12 @@ import socket
 from collections.abc import AsyncIterator
 from collections.abc import Awaitable
 from collections.abc import Callable
+from collections.abc import Iterator
 from itertools import islice
 from typing import Any
 from typing import ParamSpec
 from typing import TypeVar
+from typing import cast
 from urllib.parse import quote
 from xml.parsers.expat import ExpatError
 
@@ -147,7 +149,7 @@ class Cybro:
             session: optional aiohttp session; it is not closed by disconnect()
         """
         url = _parse_host(host_str)
-        self.host = url.host
+        self.host = url.host or ""  # none: the first request raises ValueError
         self.path = url.raw_path  # percent-escapes as given, e.g. %2F
         self.port = url.explicit_port or port
         self.nad = nad
@@ -164,7 +166,7 @@ class Cybro:
     @_retry(CybroError, _is_retryable)
     async def request(
         self,
-        data: dict | str | None = None,
+        data: dict[str, Any] | str | None = None,
     ) -> Any:
         """Handle a request to a scgi server.
 
@@ -347,23 +349,23 @@ class Cybro:
     async def read_var_int(
         self,
         name: str,
-    ) -> int:
-        """Read a single variable from scgi server as int."""
-        return await self.read_var(name, VarType.INT)
+    ) -> int | str:
+        """Read a single variable from scgi server as int ("?" if unreadable)."""
+        return cast("int | str", await self.read_var(name, VarType.INT))
 
     async def read_var_float(
         self,
         name: str,
-    ) -> float:
-        """Read a single variable from scgi server as float."""
-        return await self.read_var(name, VarType.FLOAT)
+    ) -> float | str:
+        """Read a single variable from scgi server as float ("?" if unreadable)."""
+        return cast("float | str", await self.read_var(name, VarType.FLOAT))
 
     async def read_var_bool(
         self,
         name: str,
-    ) -> bool:
-        """Read a single variable from scgi server as bool."""
-        return await self.read_var(name, VarType.BOOL)
+    ) -> bool | str:
+        """Read a single variable from scgi server as bool ("?" if unreadable)."""
+        return cast("bool | str", await self.read_var(name, VarType.BOOL))
 
     def add_var(self, name: str, allow_all: bool = False) -> None:
         """Add a variable into update buffer.
@@ -398,7 +400,7 @@ class Cybro:
         """
         return self
 
-    async def __aexit__(self, *_exc_info) -> None:
+    async def __aexit__(self, *_exc_info: object) -> None:
         """Async exit, closes the session if it was created by this object.
 
         Args:
@@ -426,7 +428,7 @@ def _parse_host(host_str: str) -> URL:
     return URL(f"{prefix}{userinfo}{at}{hostport}{slash}{path}")
 
 
-def _build_query(data: dict | str | None) -> str:
+def _build_query(data: dict[str, Any] | str | None) -> str:
     """Build the query string for a scgi server request.
 
     The scgi server does not decode variable names, so "[" and "]" of array
@@ -453,7 +455,7 @@ def _build_query(data: dict | str | None) -> str:
     return "&".join(parts)
 
 
-def _get_chunk(data, chunk_size):
+def _get_chunk(data: dict[str, str], chunk_size: int) -> Iterator[dict[str, str]]:
     """Split dictionary into smaller chunks."""
     data_it = iter(data)
     for _ in range(0, len(data), chunk_size):

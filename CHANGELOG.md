@@ -10,6 +10,21 @@ merged pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- The package is typed: it ships a `py.typed` marker (PEP 561), so type checkers
+  check code that uses it. The library passes `mypy --strict`, checked in CI. ([#391])
+- `AbusClient.find_ip()` returns the IP of the controller, pinged first if it's
+  unknown. ([#391])
+
+### Changed
+
+- Type hints match what is returned: `read_var_int()`, `read_var_float()` and
+  `read_var_bool()` of `Cybro` return `"?"` (a `str`) for an unreadable value,
+  as before, and are annotated so. `Var.description` is `str | None`. ([#391])
+- `Var.from_dict()` sets an empty value (`<value/>`) to `""`; before, `Device`
+  did that after it. ([#391])
+
 ## [1.2.0] - 2026-12-12
 
 ### Added
@@ -276,3 +291,4 @@ Stable release of 1.0.0b1, no code changes.
 [#350]: https://github.com/killer0071234/python-cybro/pull/350
 [#377]: https://github.com/killer0071234/python-cybro/pull/377
 [#389]: https://github.com/killer0071234/python-cybro/pull/389
+[#391]: https://github.com/killer0071234/python-cybro/pull/391

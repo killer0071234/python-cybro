@@ -153,3 +153,10 @@ def test_public_api() -> None:
 
     assert {"CybroDirect", "AbusError"} <= set(cybro.__all__)
     assert all(hasattr(abus, name) for name in abus.__all__)
+
+
+def test_fake_not_started() -> None:
+    """A fake controller that isn't started has no socket to close."""
+    fake = FakeAbusController(1000)
+    with pytest.raises(RuntimeError, match="not started"):
+        fake.close()

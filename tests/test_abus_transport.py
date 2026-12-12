@@ -375,3 +375,10 @@ async def test_port_in_use(transport: AbusTransport) -> None:
     """Binding a port that is in use raises OSError (caller may use port 0)."""
     with pytest.raises(OSError):
         await AbusTransport.create(local_addr=transport.local_addr)
+
+
+def test_not_open() -> None:
+    """A transport without its socket raises CybroConnectionError."""
+    transport = AbusTransport()
+    with pytest.raises(CybroConnectionError, match="not open"):
+        _ = transport.local_addr

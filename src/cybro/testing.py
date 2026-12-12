@@ -26,6 +26,8 @@ import zipfile
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
+from typing import cast
 
 from .abus.alc import DataType
 from .abus.client import FILE_INFO_ADDR
@@ -113,7 +115,12 @@ class FakeAbusController(asyncio.DatagramProtocol):
 
     @classmethod
     async def start(
-        cls, nad: int, *args, host: str = "127.0.0.1", port: int = 0, **kwargs
+        cls,
+        nad: int,
+        *args: Any,
+        host: str = "127.0.0.1",
+        port: int = 0,
+        **kwargs: Any,
     ) -> FakeAbusController:
         """Create the fake and bind it to host:port."""
         loop = asyncio.get_running_loop()
@@ -125,7 +132,8 @@ class FakeAbusController(asyncio.DatagramProtocol):
     @property
     def addr(self) -> Addr:
         """Return the bound address."""
-        return self._transport.get_extra_info("sockname")[:2]
+        host, port = self._udp().get_extra_info("sockname")[:2]
+        return host, port
 
     @property
     def port(self) -> int:
@@ -134,7 +142,13 @@ class FakeAbusController(asyncio.DatagramProtocol):
 
     def close(self) -> None:
         """Close the socket."""
-        self._transport.close()
+        self._udp().close()
+
+    def _udp(self) -> asyncio.DatagramTransport:
+        """Return the socket, RuntimeError before it's bound."""
+        if self._transport is None:
+            raise RuntimeError("fake controller not started")
+        return self._transport
 
     def load_program(
         self,
@@ -187,7 +201,8 @@ class FakeAbusController(asyncio.DatagramProtocol):
     def __getitem__(self, name: str) -> int | float:
         """Return the value of a variable."""
         address, data_type = self.addresses[name]
-        return struct.unpack_from(data_type.fmt, self.data, address)[0]
+        value: int | float = struct.unpack_from(data_type.fmt, self.data, address)[0]
+        return value
 
     def __setitem__(self, name: str, value: float) -> None:
         """Set the value of a variable."""
@@ -198,7 +213,7 @@ class FakeAbusController(asyncio.DatagramProtocol):
 
     def send_frame(self, frame: Frame, addr: Addr) -> None:
         """Send any frame to addr."""
-        self._transport.sendto(encode(frame), addr)
+        self._udp().sendto(encode(frame), addr)
 
     def send_socket(self, addr: Addr, socket_id: int, body: bytes = b"") -> None:
         """Send a Cybro socket frame (to NAD 0, ACK, type = socket id)."""
@@ -216,9 +231,9 @@ class FakeAbusController(asyncio.DatagramProtocol):
 
     # asyncio.DatagramProtocol
 
-    def connection_made(self, transport) -> None:
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
         """Store the transport."""
-        self._transport = transport
+        self._transport = cast(asyncio.DatagramTransport, transport)
 
     def datagram_received(self, data: bytes, addr: Addr) -> None:
         """Answer a request addressed to this controller (or to NAD 0)."""
@@ -251,15 +266,22 @@ class FakeAbusController(asyncio.DatagramProtocol):
         answer = Frame(self.nad, frame.from_nad, frame.txn, direction, 0, body)
         self.reply_sizes.append(answer.size)
         if answer.size <= MAX_UDP_PAYLOAD:  # bigger answers are lost (spike S6)
-            self._transport.sendto(encode(answer), addr)
+            self._udp().sendto(encode(answer), addr)
 
     def _receive_socket(self, frame: Frame) -> None:
         """Write the values of a receive socket (ignored if it doesn't fit)."""
         definition = self.receive_sockets.get(frame.msg_type)
         if definition is None or len(frame.body) != definition.size:
             return
-        slots = [(self.addresses.get(name), slot) for name, slot in definition.slots()]
-        if any(var is None or var[1].size != slot.size for var, slot in slots):
+        wanted = list(definition.slots())
+        slots = [
+            (var, slot)
+            for name, slot in wanted
+            if (var := self.addresses.get(name)) is not None
+        ]
+        if len(slots) != len(wanted) or any(
+            var[1].size != slot.size for var, slot in slots
+        ):
             return
         pos = 0
         for (address, _), slot in slots:

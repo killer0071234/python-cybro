@@ -165,11 +165,12 @@ class CybroDirect(Cybro):
                     f"can't send socket {definition.socket_id}: "
                     f"plc status {self._plc_status}"
                 )
-            unknown = [name for name, _ in definition.slots() if name not in self._alc]
+            alc = self._alc or {}  # set while the plc status is ok
+            unknown = [name for name, _ in definition.slots() if name not in alc]
             if unknown:
                 raise CybroError(f"unknown variable {', '.join(unknown)}")
             try:
-                body = encode_socket(definition, values, self._alc)
+                body = encode_socket(definition, values, alc)
             except (ValueError, AbusError) as err:
                 raise CybroError(str(err)) from err
             await self.client.send_socket(definition.socket_id, body)
@@ -208,7 +209,7 @@ class CybroDirect(Cybro):
         self._sockets.clear()
         await super().disconnect()
 
-    async def request(self, data: dict | str | None = None) -> Any:
+    async def request(self, data: dict[str, Any] | str | None = None) -> Any:
         """Read and write variables, answer like the scgi server.
 
         Raises:
@@ -311,7 +312,7 @@ class CybroDirect(Cybro):
         """Return the ALC variable for a name, if it can be read now."""
         if self._plc_status != STATUS_OK or not name.startswith(self._prefix):
             return None
-        var = self._alc.get(name.removeprefix(self._prefix))
+        var = (self._alc or {}).get(name.removeprefix(self._prefix))
         return var if var is not None and var.data_type is not None else None
 
     def _write_item(self, name: str, text: str) -> tuple[AlcVar, int | float]:
@@ -322,6 +323,8 @@ class CybroDirect(Cybro):
         if var is None:
             if name.startswith(self._prefix) and self._plc_status != STATUS_OK:
                 raise CybroError(f"can't write {name}: plc status {self._plc_status}")
+            raise CybroError(f"unknown variable {name}")
+        if var.data_type is None:  # pragma: no cover - _readable() checks it
             raise CybroError(f"unknown variable {name}")
         try:
             return var, parse_value(text, var.data_type)
@@ -340,7 +343,7 @@ class CybroDirect(Cybro):
             value = self._plc_values().get(name.removeprefix(self._prefix))
         else:
             var = self._readable(name)
-            if var is not None:
+            if var is not None and var.data_type is not None:
                 return {
                     "name": name,
                     "value": format_value(values[var.name], var.data_type),
@@ -395,7 +398,9 @@ class CybroDirect(Cybro):
         }
 
 
-def _parse_request(data: dict | str | None) -> list[tuple[str, str | None]]:
+def _parse_request(
+    data: dict[str, Any] | str | None,
+) -> list[tuple[str, str | None]]:
     """Return (name, value to write or None) like Cybro builds the query."""
     if not data:
         return []
