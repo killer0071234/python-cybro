@@ -494,3 +494,71 @@ class TestCybro(IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestUncoveredBehavior(IsolatedAsyncioTestCase):
+    """Behavior that the suite did not exercise before."""
+
+    def test_update_user_var_from_dict_ignores_response_without_var(self) -> None:
+        """A response without a "var" entry leaves the stored values unchanged."""
+        device = Device(api_resp(), 1000)
+        before = dict(device.vars)
+
+        for response in ({}, None, {"var": None}):
+            result = device.update_user_var_from_dict(response)
+
+            self.assertIs(result, device)
+            self.assertEqual(device.vars, before)
+
+    def test_update_var_skips_entry_without_value(self) -> None:
+        """An entry without a value is not returned and not added to user_vars."""
+        device = Device(api_resp(), 1000)
+
+        ret_val = device.update_var(
+            {"var": {"name": "c1000.scan_time", "type": "int", "description": "D."}}
+        )
+
+        self.assertEqual(ret_val, "?")
+        self.assertNotIn("c1000.scan_time", device.user_vars)
+        self.assertNotIn("c1000.scan_time", device.vars)
+
+    def test_update_var_returns_first_entry_with_value(self) -> None:
+        """Entries without a value are skipped until one with a value is found."""
+        device = Device(api_resp(), 1000)
+
+        ret_val = device.update_var(
+            {
+                "var": [
+                    {"name": "c1000.scan_time", "description": "Listed only."},
+                    {"name": "c1000.scan_time_max", "value": "5"},
+                ]
+            }
+        )
+
+        self.assertEqual(ret_val, "5")
+        self.assertIn("c1000.scan_time_max", device.user_vars)
+        self.assertNotIn("c1000.scan_time", device.user_vars)
+
+    async def test_update_adopts_plc_nad_when_client_has_none(self) -> None:
+        """update(plc_nad=...) on a client without NAD reads that PLC's info."""
+        values = var_dict()
+        requested: list[str] = []
+
+        async def fake_request(data: dict[str, str]) -> dict:
+            requested.extend(data)
+            return {
+                "var": [
+                    {"name": k, "value": values[k], "description": "Desc."}
+                    for k in data
+                    if k in values
+                ]
+            }
+
+        cybro = Cybro("127.0.0.1", 4000)
+        with patch.object(cybro, "request", side_effect=fake_request):
+            device = await cybro.update(plc_nad=1000)
+
+        self.assertEqual(cybro.nad, 1000)
+        self.assertIn("c1000.sys.plc_status", requested)
+        self.assertIsNotNone(device.plc_info)
+        self.assertEqual(device.plc_info.plc_status, "ok")
