@@ -225,6 +225,8 @@ async def test_request_uses_path_from_host(aresponses: ResponsesMockServer) -> N
         ("fe80::1", "fe80::1", 4000, "/"),
         ("fe80::1/scgi", "fe80::1", 4000, "/scgi"),
         ("http://[fe80::1]:4001/scgi", "fe80::1", 4001, "/scgi"),
+        ("http://192.168.1.10/scgi//fe80::1", "192.168.1.10", 4000, "/scgi//fe80::1"),
+        ("192.168.1.10/a//b", "192.168.1.10", 4000, "/a//b"),
         ("192.168.1.10/scgi%2Fproxy", "192.168.1.10", 4000, "/scgi%2Fproxy"),
     ],
 )
