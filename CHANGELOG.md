@@ -10,6 +10,8 @@ merged pull requests.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-12
+
 ### Added
 
 - Python 3.15 is supported and tested in CI. ([#377])
@@ -19,10 +21,19 @@ merged pull requests.
 - Type hints of the counters in `ServerInfo` (e.g. `scgi_request_count`) and
   `PlcInfo` (`bytes_transferred`, `com_error_count`) say `str`, as the scgi server
   returns them; they said `int` before. The values are unchanged.
+- `Cybro` and `CybroDirect` are no longer dataclasses: `dataclasses.asdict()`,
+  `fields()` and `replace()` don't work on them any more, and their `repr()` no longer
+  lists host, port and NAD.
+- `PlcInfo.from_vars` raises `CybroPlcNotFoundError` with the message "Not all PlcInfo
+  tags found in data for NAD …" (it was "Cybro PLC with NAD … not found"). The
+  exception classes are unchanged.
+- The docs of `update()` say when `plc_nad` is used: only on a full update, and only
+  while the client has no NAD. ([#389])
 
 ### Removed
 
-- The dependency on `cachetools`: it was only imported for an unused cache.
+- The dependency on `cachetools`: it was only imported for an unused cache, and the
+  module constant `cybro.cybro.VERSION_CACHE` with it.
 - The dependency on `backoff` (no release since 2022; it uses
   `asyncio.iscoroutinefunction`, which Python 3.16 removes). Retries work as before:
   up to three attempts, with a random wait of up to 1 s, then up to 2 s.
@@ -33,9 +44,12 @@ merged pull requests.
   dependency) updated from 1.16.0 to 2.1.1. ([#377])
 - `Cybro` accepts a port in the host string, e.g. `Cybro("192.168.1.10:4001")` or
   `Cybro("http://192.168.1.10:4001/scgi")`; it raised `ValueError` before. A port in
-  the host string wins over the `port` argument.
-- A reply of the scgi server that isn't XML (e.g. an HTML page of a proxy, or an empty
-  body) raises `CybroError` instead of `xml.parsers.expat.ExpatError`.
+  the host string wins over the `port` argument. An IPv6 address with a port is given
+  in brackets (`"[fe80::1]:4001"`); a bare IPv6 address (`"fe80::1"`) works as before.
+- A reply of the scgi server that isn't well-formed XML (e.g. a broken HTML page, or an
+  empty body) or that declares XML entities raises `CybroError` instead of
+  `xml.parsers.expat.ExpatError` or `ValueError`. A well-formed page without a `data`
+  root still counts as an empty response.
 - `Cybro` and `CybroDirect` objects can be used as dict keys and in sets again. Two
   clients are no longer equal just because they connect to the same host.
 
@@ -220,7 +234,8 @@ Stable release of 1.0.0b1, no code changes.
 
 - Variables are requested in chunks of 25.
 
-[Unreleased]: https://github.com/killer0071234/python-cybro/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/killer0071234/python-cybro/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/killer0071234/python-cybro/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/killer0071234/python-cybro/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/killer0071234/python-cybro/compare/v1.0.0b1...v1.0.0
 [1.0.0b1]: https://github.com/killer0071234/python-cybro/compare/v0.4.1...v1.0.0b1
@@ -260,3 +275,4 @@ Stable release of 1.0.0b1, no code changes.
 [#347]: https://github.com/killer0071234/python-cybro/pull/347
 [#350]: https://github.com/killer0071234/python-cybro/pull/350
 [#377]: https://github.com/killer0071234/python-cybro/pull/377
+[#389]: https://github.com/killer0071234/python-cybro/pull/389
