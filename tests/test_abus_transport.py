@@ -325,6 +325,34 @@ async def test_close_fails_pending_requests() -> None:
 
 
 @pytest.mark.asyncio
+async def test_close_keeps_answer_that_already_arrived() -> None:
+    """An answer received just before close() is still returned."""
+    abus = await AbusTransport.create(local_addr=(LOCAL, 0), timeout=1)
+    peer = await start_peer(lambda f, _: [])
+    request = ping(10000, 7)
+    task = asyncio.create_task(abus.exchange(request, peer.addr))
+    await asyncio.sleep(0.01)
+
+    # the answer and the close happen before the exchange task resumes
+    abus.datagram_received(ack(request, b"\x05"), peer.addr)
+    abus.close()
+
+    frame, addr = await task
+    assert frame.body == b"\x05"
+    assert addr == peer.addr
+
+
+def test_close_without_socket() -> None:
+    """A transport that was never opened can be closed, and is closed then."""
+    abus = AbusTransport()
+
+    abus.close()
+
+    with pytest.raises(CybroConnectionError, match="closed"):
+        abus.send_frame(ping(10000, 1))
+
+
+@pytest.mark.asyncio
 async def test_txn_counter(transport: AbusTransport) -> None:
     """Transaction ids count 1..0xFFFF and wrap around."""
     assert [transport.next_txn() for _ in range(3)] == [1, 2, 3]
