@@ -10,7 +10,7 @@ merged pull requests.
 
 ## [Unreleased]
 
-## [1.1.1] - 2026-12-12
+## [1.2.0] - 2026-12-12
 
 ### Added
 
@@ -234,8 +234,8 @@ Stable release of 1.0.0b1, no code changes.
 
 - Variables are requested in chunks of 25.
 
-[Unreleased]: https://github.com/killer0071234/python-cybro/compare/v1.1.1...HEAD
-[1.1.1]: https://github.com/killer0071234/python-cybro/compare/v1.1.0...v1.1.1
+[Unreleased]: https://github.com/killer0071234/python-cybro/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/killer0071234/python-cybro/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/killer0071234/python-cybro/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/killer0071234/python-cybro/compare/v1.0.0b1...v1.0.0
 [1.0.0b1]: https://github.com/killer0071234/python-cybro/compare/v0.4.1...v1.0.0b1
