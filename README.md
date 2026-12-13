@@ -13,7 +13,7 @@
 [![Project Maintenance][maintenance-shield]][user_profile]
 
 Asynchronous Python client for Cybro / HIQ PLCs by [Cybrotech](https://www.cybrotech.com)
-(HIQ-Home by Robotina, also installations by Tremak with their HIQ-compatible program).
+(HIQ-Home by Robotina).
 Read and write PLC variables through the scgi server's HTTP interface (`Cybro`), or
 talk to the controllers directly over A-bus/UDP without any server (`CybroDirect`).
 
